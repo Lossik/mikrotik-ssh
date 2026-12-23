@@ -50,8 +50,9 @@ final class SshTransport implements ExportingTransport
     }
 
     /**
-     * Opens the connection and logs in; the password is always sent, an empty one too. phpseclib tries the `none`
-     * method first, so an account with an empty password logs in whatever password is given.
+     * Opens the connection and logs in; the password is always sent, an empty one too, and first: the SSH method
+     * `none` is tried only after the router refused the password (RouterOS 7 counts a refused `none` as a failed
+     * login). So an account with an empty password logs in whatever password is given.
      *
      * @throws TimeoutException the SSH banner, handshake or login did not finish within connectTimeout
      * @throws ConnectionException the device is unreachable or closed the connection
@@ -63,7 +64,7 @@ final class SshTransport implements ExportingTransport
         string $password,
         SshOptions $options = new SshOptions(),
     ): self {
-        $ssh = Connector::open(SSH2::class, $host, $user, $password, $options);
+        $ssh = Connector::open(PasswordFirstSsh2::class, $host, $user, $password, $options);
 
         return new self($ssh, 'rosx-' . bin2hex(random_bytes(8)), $options->charset);
     }

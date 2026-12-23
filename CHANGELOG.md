@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ### Fixed
 
+- Connecting often to a RouterOS 7 device got the next logins refused (`AuthenticationException`, on 7.25.3 and newer
+  API logins too): phpseclib sends the SSH method `none` ahead of the password, and the router counts it as a failed
+  login. The password is now sent first and `none` only after it was refused; which accounts log in is unchanged.
 - GitHub CHR workflows: "Enable KVM" checked `/dev/kvm` before udev had applied the new permissions
   (`udevadm trigger` is asynchronous) and reported a usable runner as one without KVM; Latest RouterOS test jobs
   failed this way from 23 November 2026. The step now waits for the event (`--settle`). The failures of

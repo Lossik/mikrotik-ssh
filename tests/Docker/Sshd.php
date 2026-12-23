@@ -14,6 +14,8 @@ final class Sshd
 {
     private const ENV_FILE = __DIR__ . '/../../.cache/sshd/env';
 
+    private const LOG_FILE = __DIR__ . '/../../.cache/sshd/sshd.log';
+
     private const KEYS = ['SSHD_HOST', 'SSHD_PORT', 'SSHD_USER', 'SSHD_PASS', 'SSHD_SILENT_USER', 'SSHD_SILENT_PASS'];
 
     /**
@@ -46,6 +48,31 @@ final class Sshd
             'SSHD_SILENT_USER' => $values['SSHD_SILENT_USER'],
             'SSHD_SILENT_PASS' => $values['SSHD_SILENT_PASS'],
         ];
+    }
+
+    /** How long the log of sshd is now: what a test does next is logged after it. */
+    public static function logSize(): int
+    {
+        clearstatcache();
+        if (!is_file(self::LOG_FILE)) {
+            Assert::fail('.cache/sshd/sshd.log is missing; run bash tools/sshd/start.sh first');
+        }
+
+        return (int) filesize(self::LOG_FILE);
+    }
+
+    /** The log of sshd from $offset on, as soon as it holds $needle (sshd writes it on its own time). */
+    public static function logFrom(int $offset, string $needle): string
+    {
+        $deadline = hrtime(true) + 5_000_000_000;
+        do {
+            $log = (string) file_get_contents(self::LOG_FILE, false, null, $offset);
+            if (str_contains($log, $needle)) {
+                return $log;
+            }
+            usleep(20_000);
+        } while (hrtime(true) < $deadline);
+        Assert::fail(sprintf('sshd did not log "%s":\n%s', $needle, $log));
     }
 
     /**
