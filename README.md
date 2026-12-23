@@ -150,6 +150,7 @@ CommunicationException                     (interface)
 |    '- ProtocolException
 |- AuthenticationException                 wrong user name or password; from connect() only
 '- TrapException                           the console refused the command; the connection stays open
+     '- IncompleteExportException          export(): the router gave up on a menu; ->export is the partial text
 \UnsupportedOperationException             not a CommunicationException (\LogicException)
 ```
 
@@ -157,7 +158,8 @@ CommunicationException                     (interface)
 |---|---|---|
 | `ConnectionException` | the router is unreachable, the SSH handshake failed, the connection was lost, a call on a closed transport | closed |
 | `TimeoutException` | `->limit` names the option that ran out | closed |
-| `ProtocolException` | the output of a `print` is not what its line prints (a broken field, no end mark), or the output is not valid in the configured charset | closed |
+| `ProtocolException` | the output of a `print` or `export()` is not what its line prints (a broken field, no end mark), or the output is not valid in the configured charset | closed |
+| `IncompleteExportException` | `export()` only: the text holds `#error exporting` lines (see [Configuration export](#configuration-export)); `->traps()` lists them | **open** |
 | `AuthenticationException` | the router rejected the user name or password; no transport is returned | - |
 | `TrapException` | the console printed an error: `->getMessage()` is its text (converted from the charset); `->category` is `null` and `->traps()` is empty, the console has neither | **open** |
 | `UnsupportedOperationException` | a command or query the console line cannot express (see [Queries](#queries)), or `listen`; nothing was sent | open |
@@ -265,6 +267,43 @@ Not only state is missing: values you wrote yourself are among them (the `addres
 `limit-bytes-*` of a PPP secret). Other menus may have more. On 6.x read such attributes through the API
 (`lossik/mikrotik-api`). From 7.1 on the transport sends the proplist and the rows match the API.
 
+## Configuration export
+
+`$transport->export()` returns the text of the console's `/export`, for backups and for comparing configurations. It is
+the method of the optional interface `Lossik\Mikrotik\Ssh\ExportingTransport`, which `SshTransport` implements; the
+`Transport` contract and `Command` are unchanged.
+
+```php
+$config = $transport->export();                       // the whole configuration, without secrets
+$firewall = $transport->export('/ip/firewall');       // one menu and its sub-menus
+$full = $transport->export(showSensitive: true);      // passwords and keys included
+```
+
+| argument | default | meaning |
+|---|---|---|
+| `menu` | `null` | a menu, written as for `Client::menu()`; `null` or `'/'` = the whole configuration |
+| `verbose` | `false` | the default values too |
+| `terse` | `false` | every item on one line with its full menu path |
+| `showSensitive` | `false` | passwords, keys and other secrets too |
+
+- **Secrets are left out unless you ask, on every version.** RouterOS 6 prints passwords in a plain `export`, so the
+  transport always sends `hide-sensitive`; with `showSensitive: true` it sends `show-sensitive` on 7.x and nothing on
+  6.x. What counts as a secret is up to RouterOS: comments, script sources and the like are exported as written.
+- **The text is what the console printed**: CRLF line ends, long lines wrapped with `\`, bytes outside ASCII written
+  as `\HH`, and a header with the date and time of the export, so two exports of an unchanged router differ at least
+  in that line. With the default `charset` the bytes pass unchanged and are not checked for UTF-8, so text stored in
+  another charset does not fail a backup.
+- **A refused export** (a menu that does not exist or has no export) is a `TrapException`; output that was cut off or has
+  no header is a `ProtocolException`. A menu with nothing to export gives just the header.
+- **An export the router marks incomplete is not returned as a success.** When a menu does not answer in time,
+  RouterOS writes `#error exporting "/<menu>" (timeout)` and goes on; the transport then throws
+  `IncompleteExportException` (a `TrapException`): `->export` holds the partial text, `->traps()` the lines. This could
+  not be provoked on CHR, so the detection rests on the format in the MikroTik manual.
+- **What the router leaves out without saying so is not detected**: the first export after a boot of a 7.24.5 CHR
+  lacked a default entry (`/system keymat-provider`) that a later export had.
+- **`responseTimeout` limits the whole export.** The whole configuration of a fresh emulated CHR took up to 30 s; a
+  large one may need more than the default 60 s.
+
 ## Files (SFTP)
 
 ```php
@@ -300,13 +339,18 @@ cp1250 text written by 2.x is read back with `charset: 'windows-1250'`.
 - **One command at a time per connection**: every command opens its own exec channel on the one SSH session; do not
   share a transport between concurrent users.
 - **No streaming**: `listen` throws `UnsupportedOperationException` (use `lossik/mikrotik-api`).
-- **No raw console line**: the transport runs a `Command` only (a menu, a verb, attributes, a query, a proplist).
+- **No raw console line**: the transport runs a `Command` (a menu, a verb, attributes, a query, a proplist) or an
+  [export](#configuration-export).
 - **The text path is slower**; raise `responseTimeout` for large tables (see [Two console paths](#two-console-paths)).
 - **The [differences from the API](#rows-compared-with-the-api)** stay; on 6.x attributes the API returns are
   missing, some of them written by the user (see
   [RouterOS 6.x](#routeros-6x-attributes-the-console-does-not-print)).
 - **A proplist on a singleton menu costs one more exec on 7.1 … 7.17.2**, also every `Client::version()`.
 - **A map value would lose its keys on the text path** (not seen in any measured menu).
+- **`export()` cannot see what the router leaves out without saying so**: the first export after a boot of a 7.24.5
+  CHR lacked a default entry that a later export had (see [Configuration export](#configuration-export)).
+- **`/system backup save` through `execute()` saves the file and still throws** `TrapException`
+  ("Configuration backup saved"): the console prints a message on success (measured on 7.24.5).
 - **`set` with several IDs is not atomic** (as on the API, see [Errors](#errors)).
 - **`less()`/`greater()`** accept only a non-negative integer or an IPv4 address, and an IPv4 address is compared
   as an address, where the API compares it as text (see [Queries](#queries)).

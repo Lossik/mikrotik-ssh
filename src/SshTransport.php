@@ -10,7 +10,6 @@ use Lossik\DeviceCommunication\ConnectionException;
 use Lossik\DeviceCommunication\ProtocolException;
 use Lossik\DeviceCommunication\Result;
 use Lossik\DeviceCommunication\TimeoutException;
-use Lossik\DeviceCommunication\Transport;
 use Lossik\DeviceCommunication\TrapException;
 use Lossik\DeviceCommunication\UnsupportedOperationException;
 use phpseclib3\Net\SSH2;
@@ -27,7 +26,7 @@ use phpseclib3\Net\SSH2;
  * With SshOptions::$charset other than UTF-8 (e.g. 'windows-1250', what 2.x wrote) the values of a command are
  * converted to it and the output back to UTF-8, as the API transport does with ApiOptions::$charset.
  */
-final class SshTransport implements Transport
+final class SshTransport implements ExportingTransport
 {
     /**
      * The console's refusals of a print's proplist, after which the print runs once more without it (M1): a column
@@ -70,8 +69,9 @@ final class SshTransport implements Transport
     }
 
     /**
-     * The first call on a connection asks for the version (`:put [/system resource get version]`, one exec) and picks
-     * the path until close(): RouterOS 7.17 and newer the JSON line of CliCompiler::compile(), anything else, an
+     * The first execute() on a connection asks for the version (`:put [/system resource get version]`, one exec),
+     * unless an export() that needed the version already did, and picks the path until close(): RouterOS 7.17 and
+     * newer the JSON line of CliCompiler::compile(), anything else, an
      * unreadable answer included, the text line of CliCompiler::compileText() read by TextParser. consolePath()
      * tells which.
      *
@@ -101,11 +101,7 @@ final class SshTransport implements Transport
         // express is refused without I/O on any device
         $jsonLine = CliCompiler::compile($command, $this->marker, $this->charset);
         CliCompiler::compileText($command, $this->charset, null);
-        if ($this->consolePath === null) {
-            $selection = ConsolePath::fromVersion($this->exec(':put [/system resource get version]', 'version query'));
-            $this->consolePath = $selection['path'];
-            $this->routerOsVersion = $selection['version'];
-        }
+        $this->selectConsolePath();
         $text = $this->consolePath === 'text';
         $line = $text ? CliCompiler::compileText($command, $this->charset, $this->routerOsVersion) : $jsonLine;
         $output = $this->exec($line, 'command');
@@ -150,8 +146,63 @@ final class SshTransport implements Transport
     }
 
     /**
-     * The path picked by the first execute() of the connection: 'json' (RouterOS 7.17 and newer) or 'text'; null
-     * before it.
+     * The textual configuration (`/export`). The text starts with a header that holds the time of the export.
+     * `responseTimeout` applies to the whole export: a big configuration may need more than 60 s.
+     *
+     * `showSensitive` false always sends `hide-sensitive` and does not ask for the version. `showSensitive` true
+     * sends `show-sensitive` on RouterOS 7 and when the version is unknown, and omits the flag on 6.x (that release
+     * prints secrets by default and refuses `show-sensitive`).
+     *
+     * @param ?string $menu null or `/` is the whole configuration; any other menu is normalised like a Command
+     *                      (`ip address` and `/ip/address` are `/ip address export`)
+     * @param bool $verbose add `verbose` (the default values too)
+     * @param bool $terse add `terse` (each item on one line, with its full menu path)
+     * @param bool $showSensitive include secrets; false always sends `hide-sensitive`
+     * @throws TrapException the console refused the line; the transport stays open
+     * @throws IncompleteExportException a menu was given up (`#error exporting`); the partial text is on the
+     *                                   exception, not in the message; the transport stays open
+     * @throws ProtocolException the export ended before the marker or has no header, or the output is not valid in
+     *                           SshOptions::$charset (the default UTF-8 passes the bytes unchanged, unchecked); the
+     *                           transport is closed
+     * @throws TimeoutException no reply within responseTimeout ('responseTimeout'); the transport is closed
+     * @throws ConnectionException the transport is closed, or got closed by this call
+     * @throws UnsupportedOperationException the menu has no CLI form (nothing is sent, not even the version query)
+     */
+    public function export(
+        ?string $menu = null,
+        bool $verbose = false,
+        bool $terse = false,
+        bool $showSensitive = false,
+    ): string {
+        if ($this->ssh === null) {
+            throw new ConnectionException('The transport is closed');
+        }
+        // a menu the line cannot express is refused before the version query
+        $path = CliCompiler::exportPath($menu);
+        if ($showSensitive) {
+            $this->selectConsolePath();
+        }
+        $line = CliCompiler::exportLine(
+            $path,
+            $verbose,
+            $terse,
+            $showSensitive,
+            $this->routerOsVersion,
+            $this->marker,
+        );
+        $output = $this->exec($line, 'export');
+        try {
+            return CliCompiler::readExport($output, $this->marker, $this->charset);
+        } catch (ConnectionException $e) {
+            // a ProtocolException: the reply is not a finished export
+            $this->close();
+            throw $e;
+        }
+    }
+
+    /**
+     * The path picked by the first execute() of the connection, or by export() when that call has to know the
+     * version: 'json' (RouterOS 7.17 and newer) or 'text'; null before either.
      */
     public function consolePath(): ?string
     {
@@ -181,6 +232,17 @@ final class SshTransport implements Transport
             }
         }
         return false;
+    }
+
+    /** The version query execute() and export() share, at most once on a connection. */
+    private function selectConsolePath(): void
+    {
+        if ($this->consolePath !== null) {
+            return;
+        }
+        $selection = ConsolePath::fromVersion($this->exec(':put [/system resource get version]', 'version query'));
+        $this->consolePath = $selection['path'];
+        $this->routerOsVersion = $selection['version'];
     }
 
     private function exec(string $line, string $what): string
