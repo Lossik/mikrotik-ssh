@@ -196,6 +196,93 @@ final class CliCompiler
     }
 
     /**
+     * `/export`, or `/ip address export`: the start of an export line. null, and a menu that Command normalises to
+     * `/`, are the whole configuration.
+     *
+     * @throws UnsupportedOperationException the menu cannot be a CLI line
+     */
+    public static function exportPath(?string $menu): string
+    {
+        $normalised = $menu === null ? '/' : (new Command($menu, 'export'))->menu;
+
+        return $normalised === '/' ? '/export' : self::spacedMenu($normalised) . ' export';
+    }
+
+    /**
+     * The console line of an export; the marker is printed after it only when the export ran to its end.
+     *
+     * @param string $path from exportPath()
+     * @param ?string $version RouterOS `X.Y.Z` as ConsolePath parsed it, null when unknown; for `showSensitive` only
+     */
+    public static function exportLine(
+        string $path,
+        bool $verbose,
+        bool $terse,
+        bool $showSensitive,
+        ?string $version,
+        string $marker,
+    ): string {
+        $words = [$path];
+        if ($verbose) {
+            $words[] = 'verbose';
+        }
+        if ($terse) {
+            $words[] = 'terse';
+        }
+        $sensitivity = self::exportSensitivity($showSensitive, $version);
+        if ($sensitivity !== null) {
+            $words[] = $sensitivity;
+        }
+
+        return implode(' ', $words) . '; :put ' . self::quote($marker);
+    }
+
+    /**
+     * The export text of a console reply: everything before the marker line, unchanged (the last line of the export
+     * keeps its CRLF). No exception message carries export text, which can hold secrets.
+     *
+     * @throws ProtocolException the reply was cut off before the marker (it is empty or starts like an export), or it
+     *                           is not valid in the charset
+     * @throws TrapException the console refused the line (the message is the trimmed console text)
+     * @throws IncompleteExportException a finished export has a line that starts with `#error exporting `
+     */
+    public static function readExport(string $output, string $marker, string $charset): string
+    {
+        $text = self::decode($output, $charset);
+        $end = $marker . "\r\n";
+        if (!str_ends_with($text, $end)) {
+            $refusal = trim($text);
+            if ($refusal === '' || str_starts_with($refusal, '#')) {
+                throw new ProtocolException('The export ended before the marker');
+            }
+            throw new TrapException($refusal);
+        }
+        $export = substr($text, 0, -strlen($end));
+        // a value wrapped with `\` continues on a line that starts with spaces, so these words inside it do not match
+        if (preg_match_all('/^#error exporting [^\r\n]*/m', $export, $errors) > 0) {
+            throw new IncompleteExportException($errors[0], $export);
+        }
+
+        return $export;
+    }
+
+    /**
+     * RouterOS 6 prints secrets by default and rejects `show-sensitive`. Below 7 the flag is omitted; 7+ and an
+     * unknown version send it. Hiding does not look at the version: the caller sends `hide-sensitive` either way.
+     */
+    private static function exportSensitivity(bool $showSensitive, ?string $version): ?string
+    {
+        if (!$showSensitive) {
+            return 'hide-sensitive';
+        }
+        if ($version !== null && version_compare($version, '7', '<')) {
+            return null;
+        }
+
+        return 'show-sensitive';
+    }
+
+    /**
      * `/ip/firewall/address-list` → `/ip firewall address-list` (the Command has already checked nothing).
      *
      * @throws UnsupportedOperationException the root menu or a menu with other characters

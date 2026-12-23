@@ -1,0 +1,25 @@
+# 2026-12-23 19:31:28 by RouterOS 7.24.5
+# system id = kkt8nwhSnRG
+#
+/interface ethernet
+set [ find default-name=ether1 ] disable-running-check=no
+/system script
+add dont-require-permissions=no name=lossik-probe owner=admin policy=\
+    ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon source=\
+    ":put 1\r\
+    \n:put 2\r\
+    \n# lossik-probe-end"
+/ip dhcp-client
+add interface=ether1 name=client1
+/ip firewall address-list
+add address=10.1.1.1 comment="long words here long words here long words here \
+    long words here long words here long words here long words here long words\
+    \_here long words here long words here long words here long words here end\
+    " list=lossik-probe-long
+/ip service
+set api-ssl certificate=test
+/ppp secret
+add comment="lossik-probe \C5\BD\C5\A5" name=lossik-probe
+/radius
+add address=10.9.9.9 comment=lossik-probe service=ppp
+lossik-probe-end

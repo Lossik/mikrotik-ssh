@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Added
+
+- `SshTransport::export()` (optional interface `ExportingTransport`): the text of `/export` of the whole
+  configuration or one menu, with `verbose`, `terse` and `showSensitive`. Secrets are left out unless asked for, also
+  on RouterOS 6, which prints them by default. An export with `#error exporting` lines throws
+  `IncompleteExportException`, which carries the partial text.
+
 ### Fixed
 
 - GitHub CHR workflows: "Enable KVM" checked `/dev/kvm` before udev had applied the new permissions
