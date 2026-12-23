@@ -161,8 +161,9 @@ final class SshTransport implements ExportingTransport
      * @throws TrapException the console refused the line; the transport stays open
      * @throws IncompleteExportException a menu was given up (`#error exporting`); the partial text is on the
      *                                   exception, not in the message; the transport stays open
-     * @throws ProtocolException the export ended before the marker, or the output is not valid in SshOptions::$charset;
-     *                           the transport is closed
+     * @throws ProtocolException the export ended before the marker or has no header, or the output is not valid in
+     *                           SshOptions::$charset (the default UTF-8 passes the bytes unchanged, unchecked); the
+     *                           transport is closed
      * @throws TimeoutException no reply within responseTimeout ('responseTimeout'); the transport is closed
      * @throws ConnectionException the transport is closed, or got closed by this call
      * @throws UnsupportedOperationException the menu has no CLI form (nothing is sent, not even the version query)

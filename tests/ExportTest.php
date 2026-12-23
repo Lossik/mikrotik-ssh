@@ -61,36 +61,36 @@ final class ExportTest extends TestCase
         self::assertSame([$line . '; :put "probe"'], $ssh->commands);
     }
 
-    /**
-     * @return iterable<string, array{?string, list<string>}>
-     */
-    public static function sensitivity(): iterable
+    public function testSecretsAreHiddenWithoutAskingForTheVersion(): void
     {
-        yield 'hidden, without asking for the version' => [null, ['/export hide-sensitive']];
-        yield 'shown on 6.x, which has no flag for it' => ['6.49.18 (stable)', ['/export']];
-        yield 'shown on 7.x' => ['7.24.5 (stable)', ['/export show-sensitive']];
-        yield 'shown on an unreadable version' => ['not a version', ['/export show-sensitive']];
+        $ssh = new FakeSsh(["# \r\nprobe\r\n"]);
+
+        self::transport($ssh)->export();
+
+        self::assertSame(['/export hide-sensitive; :put "probe"'], $ssh->commands);
     }
 
     /**
-     * @param ?string $version what the version query prints; null = secrets are not asked for
-     * @param list<string> $expected
+     * @return iterable<string, array{string, string}>
      */
-    #[DataProvider('sensitivity')]
-    public function testSensitivityFollowsTheVersionWhichIsAskedOnce(?string $version, array $expected): void
+    public static function shownSecrets(): iterable
+    {
+        yield '6.x has no flag for it' => ['6.49.18 (stable)', '/export; :put "probe"'];
+        yield '7.x' => ['7.24.5 (stable)', '/export show-sensitive; :put "probe"'];
+        yield 'unreadable version' => ['not a version', '/export show-sensitive; :put "probe"'];
+    }
+
+    #[DataProvider('shownSecrets')]
+    public function testShownSecretsFollowTheVersionWhichIsAskedOnce(string $version, string $line): void
     {
         $reply = "# \r\nprobe\r\n";
-        $ssh = new FakeSsh($version === null ? [$reply, $reply] : [$version . "\r\n", $reply, $reply]);
+        $ssh = new FakeSsh([$version . "\r\n", $reply, $reply]);
         $transport = self::transport($ssh);
 
-        $transport->export(showSensitive: $version !== null);
-        $transport->export(showSensitive: $version !== null);
+        $transport->export(showSensitive: true);
+        $transport->export(showSensitive: true);
 
-        $line = $expected[0] . '; :put "probe"';
-        self::assertSame(
-            $version === null ? [$line, $line] : [self::VERSION, $line, $line],
-            $ssh->commands,
-        );
+        self::assertSame([self::VERSION, $line, $line], $ssh->commands);
     }
 
     /**
@@ -124,24 +124,27 @@ final class ExportTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, string}>
      */
-    public static function truncated(): iterable
+    public static function unfinished(): iterable
     {
-        yield 'header without the marker' => [self::recorded('7.24.5-export')[1]];
-        yield 'empty' => [''];
+        $cut = 'The export ended before the marker';
+        yield 'the header line only' => ["# 2026-12-23 19:31:28 by RouterOS 7.24.5\r\n", $cut];
+        yield 'more lines than a refusal has' => ["warning\r\nsecret=hidden\r\n", $cut];
+        yield 'empty' => ['', $cut];
+        yield 'the marker alone' => ["probe\r\n", 'The export has no header'];
     }
 
-    #[DataProvider('truncated')]
-    public function testExportCutOffBeforeTheMarkerClosesTheTransport(string $output): void
+    /** The message is fixed: a part of an export can hold secrets. */
+    #[DataProvider('unfinished')]
+    public function testReplyThatIsNotAWholeExportClosesTheTransport(string $output, string $message): void
     {
-        $ssh = new FakeSsh([$output]);
-        $transport = self::transport($ssh);
+        $transport = self::transport(new FakeSsh([$output]));
         try {
             $transport->export();
             self::fail('ProtocolException expected');
         } catch (ProtocolException $e) {
-            self::assertSame('The export ended before the marker', $e->getMessage());
+            self::assertSame($message, $e->getMessage());
             self::assertFalse($transport->isOpen());
         }
     }

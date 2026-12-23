@@ -291,9 +291,10 @@ $full = $transport->export(showSensitive: true);      // passwords and keys incl
   6.x. What counts as a secret is up to RouterOS: comments, script sources and the like are exported as written.
 - **The text is what the console printed**: CRLF line ends, long lines wrapped with `\`, bytes outside ASCII written
   as `\HH`, and a header with the date and time of the export, so two exports of an unchanged router differ at least
-  in that line.
-- **A refused export** (a menu that does not exist or has no export) is a `TrapException`; output that was cut off is a
-  `ProtocolException`. A menu with nothing to export gives just the header.
+  in that line. With the default `charset` the bytes pass unchanged and are not checked for UTF-8, so text stored in
+  another charset does not fail a backup.
+- **A refused export** (a menu that does not exist or has no export) is a `TrapException`; output that was cut off or has
+  no header is a `ProtocolException`. A menu with nothing to export gives just the header.
 - **An export the router marks incomplete is not returned as a success.** When a menu does not answer in time,
   RouterOS writes `#error exporting "/<menu>" (timeout)` and goes on; the transport then throws
   `IncompleteExportException` (a `TrapException`): `->export` holds the partial text, `->traps()` the lines. This could
@@ -346,6 +347,10 @@ cp1250 text written by 2.x is read back with `charset: 'windows-1250'`.
   [RouterOS 6.x](#routeros-6x-attributes-the-console-does-not-print)).
 - **A proplist on a singleton menu costs one more exec on 7.1 … 7.17.2**, also every `Client::version()`.
 - **A map value would lose its keys on the text path** (not seen in any measured menu).
+- **`export()` cannot see what the router leaves out without saying so**: the first export after a boot of a 7.24.5
+  CHR lacked a default entry that a later export had (see [Configuration export](#configuration-export)).
+- **`/system backup save` through `execute()` saves the file and still throws** `TrapException`
+  ("Configuration backup saved"): the console prints a message on success (measured on 7.24.5).
 - **`set` with several IDs is not atomic** (as on the API, see [Errors](#errors)).
 - **`less()`/`greater()`** accept only a non-negative integer or an IPv4 address, and an IPv4 address is compared
   as an address, where the API compares it as text (see [Queries](#queries)).

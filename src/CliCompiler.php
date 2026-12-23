@@ -241,9 +241,9 @@ final class CliCompiler
      * The export text of a console reply: everything before the marker line, unchanged (the last line of the export
      * keeps its CRLF). No exception message carries export text, which can hold secrets.
      *
-     * @throws ProtocolException the reply was cut off before the marker (it is empty or starts like an export), or it
-     *                           is not valid in the charset
-     * @throws TrapException the console refused the line (the message is the trimmed console text)
+     * @throws ProtocolException the reply was cut off before the marker (it is empty, a header line or more than one
+     *                           line), the export has no header, or the reply is not valid in the charset
+     * @throws TrapException the console refused the line (the message is its one line)
      * @throws IncompleteExportException a finished export has a line that starts with `#error exporting `
      */
     public static function readExport(string $output, string $marker, string $charset): string
@@ -252,12 +252,17 @@ final class CliCompiler
         $end = $marker . "\r\n";
         if (!str_ends_with($text, $end)) {
             $refusal = trim($text);
-            if ($refusal === '' || str_starts_with($refusal, '#')) {
+            // the console refuses with one line; anything longer is a part of an export and stays out of the message
+            if ($refusal === '' || str_starts_with($refusal, '#') || str_contains($refusal, "\n")) {
                 throw new ProtocolException('The export ended before the marker');
             }
             throw new TrapException($refusal);
         }
         $export = substr($text, 0, -strlen($end));
+        // every export starts with its header, an empty menu too: the marker alone is not a backup
+        if (!str_starts_with($export, '#')) {
+            throw new ProtocolException('The export has no header');
+        }
         // a value wrapped with `\` continues on a line that starts with spaces, so these words inside it do not match
         if (preg_match_all('/^#error exporting [^\r\n]*/m', $export, $errors) > 0) {
             throw new IncompleteExportException($errors[0], $export);
