@@ -199,8 +199,9 @@ final class QueryLiveTest extends LiveTestCase
      * `address~"."` needs a character, so SSH sees those services in `hasNot()`. A user decision (a) of 26. 10. 2026
      * (#51), a README limit (probe fy-has-empty on 7.24.5 and 6.49.18).
      *
-     * The oracle is one API print of every service, compared by `.id` (names repeat: the dynamic `api` and `ssh`
-     * rows of 7.x): SSH `has()` is exactly the services with a non-empty address, `hasNot()` exactly the rest. The
+     * The oracle is one API print of every service, compared by `.id` (names repeat). The dynamic rows of 7.x stand
+     * for open connections, so they come and go between the reads, their `.id`s with them: only the static services
+     * are compared. SSH `has()` is exactly those with a non-empty address, `hasNot()` exactly the rest. The
      * API `?address` / `?-address` are checked for what the live runs measured on 7.24.5, 6.49.18 and 6.34: `has`
      * selects something, covers every non-empty address, and the two split all services between them.
      */
@@ -209,19 +210,23 @@ final class QueryLiveTest extends LiveTestCase
         $router = $this->router();
         $all = [];
         $nonEmpty = [];
-        foreach ($router->rows('/ip/service/print', ['=.proplist=.id,name,address']) as $row) {
+        foreach ($router->rows('/ip/service/print', ['=.proplist=.id,name,address,dynamic']) as $row) {
+            if (($row['dynamic'] ?? '') === 'true') {
+                continue;
+            }
             $all[] = $row['.id'];
             if (($row['address'] ?? '') !== '') {
                 $nonEmpty[] = $row['.id'];
             }
         }
-        $apiHas = self::ids($router->rows('/ip/service/print', ['?address', '=.proplist=.id']));
-        $apiHasNot = self::ids($router->rows('/ip/service/print', ['?-address', '=.proplist=.id']));
+        $static = static fn (array $rows): array => array_values(array_intersect(self::ids($rows), $all));
+        $apiHas = $static($router->rows('/ip/service/print', ['?address', '=.proplist=.id']));
+        $apiHasNot = $static($router->rows('/ip/service/print', ['?-address', '=.proplist=.id']));
         $router->close();
         $menu = $this->client()->menu('/ip/service');
 
-        $has = self::ids($menu->print(Query::has('address'), ['.id']));
-        $hasNot = self::ids($menu->print(Query::hasNot('address'), ['.id']));
+        $has = $static($menu->print(Query::has('address'), ['.id']));
+        $hasNot = $static($menu->print(Query::hasNot('address'), ['.id']));
 
         sort($all);
         sort($nonEmpty);
