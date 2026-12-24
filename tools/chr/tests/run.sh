@@ -384,3 +384,4 @@ main "$@"
 
 php "$TESTS_DIR/tested-test.php"
 bash "$TESTS_DIR/download-test.sh"
+bash "$TESTS_DIR/ci-test.sh"
