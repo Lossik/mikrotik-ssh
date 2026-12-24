@@ -152,7 +152,8 @@ Over a channel you trust, not over the path you want to protect:
 - **Export the public key**, for an RSA key: `/ip ssh export-host-key key-file-prefix=hostkey`, download
   `hostkey_rsa.pub` (6.49.18) or `hostkey_rsa_pub.pem` (7.24.5) from the router's files, then
   `ssh-keygen -i -m PKCS8 -f <file> | ssh-keygen -lf -`. **Delete every exported file from the router afterwards: the
-  private key is among them, unencrypted.** `ssh-keygen` does not read an exported Ed25519 key this way.
+  private key is among them, unencrypted.** For an Ed25519 key use another way: OpenSSH 10.6 cannot import one from
+  this format.
 - **Scan from a network you trust**: `ssh-keyscan -t rsa 192.0.2.1 | ssh-keygen -lf -`, or `-t ed25519`. Name the
   type: without `-t`, `ssh-keyscan` got no key from 7.26rc4.
 - **Ask the router from a network you trust**, on any version: connect with a fingerprint that cannot match and read
