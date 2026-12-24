@@ -5,13 +5,9 @@ PHP client for MikroTik RouterOS over SSH (console commands) and SFTP (file tran
 [phpseclib 3](https://github.com/phpseclib/phpseclib): `SshTransport` is the console implementation of its
 `Transport`, and you talk to the router through its `Client` and `Menu`; `FileTransfer` moves files over SFTP.
 
-**3.0 is in development on this branch and not released.** It has a new namespace (`Lossik\Mikrotik\Ssh\`) and is
-built on `lossik/device-communication` 3.0 and phpseclib 3. For the released version see the `2.x` branch and
-`composer require lossik/mikrotik-ssh:^2.1`. This README describes 3.0; the changes against 2.x are in the
-[changelog](CHANGELOG.md), the upgrade guide (in Czech) is `docs/upgrade-3.0.cs.md` in the repository of
-`lossik/mikrotik-api`. The links to `lossik/device-communication` and `lossik/mikrotik-api` point to their
-repositories, whose published documentation is that of 2.x; until 3.0 is released, their 3.0 documentation is on
-their 3.0 development branches.
+This README describes 3.x, a rewrite with a new namespace (`Lossik\Mikrotik\Ssh\`) on top of
+`lossik/device-communication` 3.x and phpseclib 3. The `2.x` branch holds the previous line; the changes against it are
+in the [changelog](CHANGELOG.md).
 
 The same `Client` code runs over the RouterOS API with
 [`lossik/mikrotik-api`](https://github.com/Lossik/mikrotik-api), which is faster, can stream (`listen`) and has none of
@@ -54,8 +50,12 @@ The live suite passes on all 12 versions of the CI matrix above.
 
 ## Installation
 
-3.0 has not been released yet, so there is nothing to install. It needs PHP `^8.2`, `ext-iconv`,
-`lossik/device-communication` `^3.0` and `phpseclib/phpseclib` `^3.0.57` (see `composer.json`); installation instructions come with the release.
+```
+composer require lossik/mikrotik-ssh
+```
+
+It needs PHP `^8.2`, `ext-iconv`, `lossik/device-communication` `^3.0` and `phpseclib/phpseclib` `^3.0.57` (see
+`composer.json`).
 
 ## Quick start
 
