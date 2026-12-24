@@ -157,7 +157,8 @@ final class SshTransport implements ExportingTransport
      * @param ?string $menu null or `/` is the whole configuration; any other menu is normalised like a Command
      *                      (`ip address` and `/ip/address` are `/ip address export`)
      * @param bool $verbose add `verbose` (the default values too)
-     * @param bool $terse add `terse` (each item on one line, with its full menu path)
+     * @param bool $terse add `terse` (each item on one line, with its full menu path); RouterOS 6.40 and newer, an
+     *                    older console refuses the line (TrapException)
      * @param bool $showSensitive include secrets; false always sends `hide-sensitive`
      * @throws TrapException the console refused the line; the transport stays open
      * @throws IncompleteExportException a menu was given up (`#error exporting`); the partial text is on the

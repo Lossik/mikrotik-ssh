@@ -45,6 +45,18 @@ final class ExportLiveTest extends LiveTestCase
             'comment' => self::TAG,
         ]);
         $transport = $this->transport();
+        if ($terse && version_compare($this->env->chrVersion, '6.40', '<')) {
+            // `terse` came with 6.40: the older console refuses the line and the session stays usable
+            try {
+                $transport->export('/ppp/secret', $verbose, $terse);
+                self::fail('TrapException expected');
+            } catch (TrapException $e) {
+                self::assertStringContainsString('expected end of command', $e->getMessage());
+                self::assertTrue($transport->isOpen());
+            }
+
+            return;
+        }
 
         $hidden = self::unwrapped($transport->export('/ppp/secret', $verbose, $terse));
         $shown = self::unwrapped($transport->export('/ppp/secret', $verbose, $terse, showSensitive: true));

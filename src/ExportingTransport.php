@@ -16,7 +16,7 @@ interface ExportingTransport extends Transport
      *
      * @param ?string $menu a menu and its sub-menus; null or `/` = the whole configuration
      * @param bool $verbose the default values too
-     * @param bool $terse each item on one line with its full menu path
+     * @param bool $terse each item on one line with its full menu path (RouterOS 6.40 and newer, else TrapException)
      * @param bool $showSensitive passwords, keys and other secrets too; false leaves them out on every version
      * @throws \Lossik\DeviceCommunication\CommunicationException
      */

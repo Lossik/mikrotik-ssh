@@ -296,7 +296,7 @@ $full = $transport->export(showSensitive: true);      // passwords and keys incl
 |---|---|---|
 | `menu` | `null` | a menu, written as for `Client::menu()`; `null` or `'/'` = the whole configuration |
 | `verbose` | `false` | the default values too |
-| `terse` | `false` | every item on one line with its full menu path |
+| `terse` | `false` | every item on one line with its full menu path. RouterOS 6.40 and newer; an older console refuses the line (`TrapException`, `expected end of command`) |
 | `showSensitive` | `false` | passwords, keys and other secrets too |
 
 - **Secrets are left out unless you ask, on every version.** RouterOS 6 prints passwords in a plain `export`, so the
