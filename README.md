@@ -112,8 +112,8 @@ first: `none` follows only a refused password. So **an account with an empty pas
 ### Failed logins on RouterOS 7
 
 **After about a dozen refused authentication requests within half a minute the router refuses further logins** for
-some tens of seconds. Over SSH that is an `AuthenticationException` with the right password too; on 7.25.3, 7.26rc1
-and 7.26rc4 API logins of that user are refused as well (`too many concurrent logins (6)`), although no session is
+some tens of seconds. Over SSH that is an `AuthenticationException` with the right password too; on 7.24.8, 7.25.3,
+7.26rc1 and 7.26rc4 API logins of that user are refused as well (`too many concurrent logins (6)`), although no session is
 open. A login of this library with the right password is no such request, a wrong password is two of them
 (the password, then `none`), and they count together whatever the user name was. OpenSSH, or phpseclib on its own,
 sends `none` ahead of every password, so there every login counts and connecting often is enough.
