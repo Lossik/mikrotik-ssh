@@ -107,13 +107,14 @@ same for `FileTransfer::connect()`. All times are seconds, all arguments of `Ssh
 
 The password is always sent, an empty one too (2.x used the SSH method `none` for an empty one), and it is sent
 first: `none` follows only a refused password. So **an account with an empty password logs in with any password**
-(measured on 6.49.23 and 7.26rc4): a wrong password is refused only for an account that has one.
+(checked by the live tests on every version of the matrix): a wrong password is refused only for an account that has
+one. On 7.26rc4 such a login with a non-empty string counts as one failed login (see below), so pass the empty string.
 
 ### Failed logins on RouterOS 7
 
 **After about a dozen refused authentication requests within half a minute the router refuses further logins** for
 some tens of seconds. Over SSH that is an `AuthenticationException` with the right password too; on 7.24.8, 7.25.3,
-7.26rc1 and 7.26rc4 API logins of that user are refused as well (`too many concurrent logins (6)`), although no session is
+7.26rc1 and 7.26rc4 API logins can be refused as well (`too many concurrent logins (6)`), although no session is
 open. A login of this library with the right password is no such request, a wrong password is two of them
 (the password, then `none`), and they count together whatever the user name was. OpenSSH, or phpseclib on its own,
 sends `none` ahead of every password, so there every login counts and connecting often is enough.
