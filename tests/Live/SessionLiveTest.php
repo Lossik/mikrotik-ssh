@@ -18,11 +18,22 @@ use PHPUnit\Framework\Attributes\Medium;
 final class SessionLiveTest extends LiveTestCase
 {
     /**
-     * S4: a user without a password logs in with the empty string, and it is a session that runs commands.
+     * @return iterable<string, array{string}>
      */
-    public function testUserWithAnEmptyPasswordLogsIn(): void
+    public static function passwordsAnAccountWithoutOneTakes(): iterable
     {
-        $transport = $this->transport('nopass', '');
+        yield 'the empty string' => [''];
+        yield 'any other string (by the SSH method `none`)' => ['not-the-password'];
+    }
+
+    /**
+     * S4: a user without a password logs in with the empty string, and it is a session that runs commands. With any
+     * other string, too: the password is refused, then `none` is accepted.
+     */
+    #[DataProvider('passwordsAnAccountWithoutOneTakes')]
+    public function testUserWithAnEmptyPasswordLogsIn(string $password): void
+    {
+        $transport = $this->transport('nopass', $password);
 
         $rows = $transport->execute(new Command('/ip/address', 'print', [], null, ['address']))->rows;
 

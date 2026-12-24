@@ -7,6 +7,7 @@ namespace Lossik\Mikrotik\Ssh\Tests\Live;
 use Lossik\DeviceCommunication\Client;
 use Lossik\Mikrotik\Ssh\Connector;
 use Lossik\Mikrotik\Ssh\FileTransfer;
+use Lossik\Mikrotik\Ssh\PasswordFirstSsh2;
 use Lossik\Mikrotik\Ssh\SshOptions;
 use Lossik\Mikrotik\Ssh\SshTransport;
 use phpseclib3\Net\SSH2;
@@ -144,7 +145,7 @@ abstract class LiveTestCase extends TestCase
     {
         // 300 s: the fixture is not under test, and the 300 adds of PrintManyRowsLiveTest passed 60 s on 7.25rc3
         $this->rawSession ??= Connector::open(
-            SSH2::class,
+            PasswordFirstSsh2::class,
             $this->env->host,
             $this->env->user,
             $this->env->password,

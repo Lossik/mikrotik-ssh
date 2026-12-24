@@ -11,10 +11,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 - `SshTransport::export()` (optional interface `ExportingTransport`): the text of `/export` of the whole
   configuration or one menu, with `verbose`, `terse` and `showSensitive`. Secrets are left out unless asked for, also
   on RouterOS 6, which prints them by default. An export with `#error exporting` lines throws
-  `IncompleteExportException`, which carries the partial text.
+  `IncompleteExportException`, which carries the partial text. `terse` needs RouterOS 6.40 or newer.
+- tools/chr: RouterOS 7.25.3 and 7.26rc4 are in the test matrix.
 
 ### Fixed
 
+- Connecting often to a device with a recent RouterOS 7 got the next logins refused (`AuthenticationException`, on
+  7.24.8, 7.25.3 and newer API logins too): phpseclib sends the SSH method `none` ahead of the password, and the
+  router counts it as a failed login. The password is now sent first and `none` only after it was refused; which
+  accounts log in is unchanged.
 - GitHub CHR workflows: "Enable KVM" checked `/dev/kvm` before udev had applied the new permissions
   (`udevadm trigger` is asynchronous) and reported a usable runner as one without KVM; Latest RouterOS test jobs
   failed this way from 23 November 2026. The step now waits for the event (`--settle`). The failures of

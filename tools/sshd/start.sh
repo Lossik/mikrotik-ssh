@@ -6,7 +6,7 @@
 # Installs openssh-server, creates two test users with random passwords (one logs in to a shell, the other to a command
 # that never answers: the "silent" device), starts sshd on 127.0.0.1:2222 and waits until the port answers with an SSH
 # banner. The connection settings are written to .cache/sshd/env (KEY=value lines, not
-# committed); tests/Docker reads them from there.
+# committed); tests/Docker reads them from there. The debug log of sshd is beside them, in .cache/sshd/sshd.log.
 #
 # The docker group as a whole: bash tools/ci.sh --deps-only && bash tools/sshd/start.sh && vendor/bin/phpunit --group docker
 set -euo pipefail
@@ -47,10 +47,12 @@ Match User $SSHD_SILENT_USER
 EOF
 
 step "start sshd on $SSHD_HOST:$SSHD_PORT"
-mkdir -p /run/sshd
+mkdir -p /run/sshd "$ENV_DIR"
 ssh-keygen -A > /dev/null
 # The distribution config is kept on purpose: it carries the "Subsystem sftp" line the SFTP tests need.
-/usr/sbin/sshd -p "$SSHD_PORT" -o ListenAddress="$SSHD_HOST" -o PasswordAuthentication=yes
+# DEBUG into a file: tests/Docker/LoginTest reads which authentication methods a login asked for.
+/usr/sbin/sshd -p "$SSHD_PORT" -o ListenAddress="$SSHD_HOST" -o PasswordAuthentication=yes -o LogLevel=DEBUG \
+	-E "$PWD/$ENV_DIR/sshd.log"
 
 step "wait for the SSH banner"
 BANNER=
@@ -71,7 +73,6 @@ if [ -z "$BANNER" ]; then
 fi
 echo "banner: ${BANNER%$'\r'}"
 
-mkdir -p "$ENV_DIR"
 umask 077
 cat > "$ENV_FILE" <<EOF
 SSHD_HOST=$SSHD_HOST

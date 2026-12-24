@@ -105,9 +105,23 @@ same for `FileTransfer::connect()`. All times are seconds, all arguments of `Ssh
 | `responseTimeout` | `60.0` | how long to wait for the output of each console command the transport runs (`SshTransport`) or for the reply to one SFTP request (`FileTransfer`); `null` = no limit. One `execute()` may run several console commands (the version query once per connection, the print, one retry without the proplist, one query per missing flag), each with the full limit, so it does not limit the whole `execute()`. The console answers within a fraction of a second, so the limit only guards against a device that went silent; raise it for commands that run long and for large tables on the [text path](#two-console-paths) |
 | `charset` | `'UTF-8'` | `SshTransport` only: the charset of the text on the device, see [Charset](#charset) |
 
-The password is always sent, an empty one too (2.x used the SSH method `none` for an empty one). phpseclib itself
-still tries `none` before the password, so **an account with an empty password logs in with any password**
-(measured on 6.49.23): a wrong password is refused only for an account that has one.
+The password is always sent, an empty one too (2.x used the SSH method `none` for an empty one), and it is sent
+first: `none` follows only a refused password. So **an account with an empty password logs in with any password**
+(checked by the live tests on every version of the matrix): a wrong password is refused only for an account that has
+one. On 7.26rc4 such a login with a non-empty string counts as one failed login (see below), so pass the empty string.
+
+### Failed logins on RouterOS 7
+
+**After about a dozen refused authentication requests within half a minute the router refuses further logins** for
+some tens of seconds. Over SSH that is an `AuthenticationException` with the right password too; on 7.24.8, 7.25.3,
+7.26rc1 and 7.26rc4 API logins can be refused as well (`too many concurrent logins (6)`), although no session is
+open. A login of this library with the right password is no such request, a wrong password is two of them
+(the password, then `none`), and they count together whatever the user name was. OpenSSH, or phpseclib on its own,
+sends `none` ahead of every password, so there every login counts and connecting often is enough.
+
+Measured on an emulated CHR with all clients behind one address, so whether the count is per address is not known:
+7.24.5, 7.25.2, 7.25.3, 7.26rc1 and 7.26rc4 refuse, 6.49.18 does not. `max-sessions` of the services does not change
+it, and `/user/settings` and `/ip/ssh` have no setting for it.
 
 ## Two console paths
 
@@ -283,7 +297,7 @@ $full = $transport->export(showSensitive: true);      // passwords and keys incl
 |---|---|---|
 | `menu` | `null` | a menu, written as for `Client::menu()`; `null` or `'/'` = the whole configuration |
 | `verbose` | `false` | the default values too |
-| `terse` | `false` | every item on one line with its full menu path |
+| `terse` | `false` | every item on one line with its full menu path. RouterOS 6.40 and newer; an older console refuses the line (`TrapException`, `expected end of command`) |
 | `showSensitive` | `false` | passwords, keys and other secrets too |
 
 - **Secrets are left out unless you ask, on every version.** RouterOS 6 prints passwords in a plain `export`, so the
@@ -356,8 +370,10 @@ cp1250 text written by 2.x is read back with `charset: 'windows-1250'`.
   as an address, where the API compares it as text (see [Queries](#queries)).
 - **`has()` means a non-empty value**, `hasNot()` a missing or an empty one; over the API `has()` is the
   existence of the property, also with an empty value (see [Queries](#queries)).
-- **An account with an empty password logs in with any password** (phpseclib tries `none` first, see
+- **An account with an empty password logs in with any password** (`none` is tried after a refused password, see
   [Options](#options)).
+- **RouterOS 7 locks logins for a while** after repeated wrong passwords (see
+  [Failed logins on RouterOS 7](#failed-logins-on-routeros-7)).
 - **RouterOS 5.x is not supported** over SSH.
 
 ## Tests
