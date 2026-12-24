@@ -28,6 +28,7 @@ final class Connector
      * @throws TimeoutException a time limit ran out ('connectTimeout')
      * @throws ConnectionException the device is unreachable or closed the connection, or the SSH handshake failed
      * @throws AuthenticationException the device rejected the user name or password
+     * @throws HostKeyException the host key is not one of SshOptions::$fingerprints (no login was sent)
      */
     public static function open(
         string $class,
@@ -60,7 +61,14 @@ final class Connector
         }
 
         try {
+            if ($options->fingerprints !== null) {
+                self::verifyHostKey($ssh, $address, $options->fingerprints);
+            }
             $loggedIn = $ssh->login($user, $password);
+        } catch (ConnectionException $e) {
+            // from verifyHostKey(); phpseclib throws its own exceptions
+            $ssh->disconnect();
+            throw $e;
         } catch (\Exception $e) {
             $ssh->disconnect();
             $message = sprintf('SSH handshake with %s failed: %s', $address, $e->getMessage());
@@ -89,6 +97,35 @@ final class Connector
         }
 
         return new ConnectionException($message, 0, $e);
+    }
+
+    /**
+     * Runs the key exchange and compares the key of the server with the accepted ones; nothing of the login is sent
+     * yet. The key has to come from getServerPublicHostKey(): only there phpseclib checks the server's signature, and
+     * without that anyone who knows the router's public key could present it.
+     *
+     * @param non-empty-list<string> $accepted SshOptions::$fingerprints
+     * @throws ConnectionException
+     */
+    private static function verifyHostKey(SSH2 $ssh, string $address, array $accepted): void
+    {
+        $key = $ssh->getServerPublicHostKey();
+        if ($key === false) {
+            throw new ConnectionException(
+                sprintf('SSH handshake with %s failed: the signature of the host key does not verify', $address),
+            );
+        }
+        // "<signature algorithm> <base64 of the key blob>"
+        $blob = (string) base64_decode(explode(' ', $key, 2)[1], true);
+        $fingerprint = 'SHA256:' . rtrim(base64_encode(hash('sha256', $blob, true)), '=');
+        if (!in_array($fingerprint, $accepted, true)) {
+            // the blob starts with the key type: four bytes of length, then the name
+            $type = substr($blob, 4, ord($blob[3]));
+            throw new HostKeyException(
+                sprintf('The host key of %s is not accepted: it sent the %s key %s', $address, $type, $fingerprint),
+                $fingerprint,
+            );
+        }
     }
 
     /**

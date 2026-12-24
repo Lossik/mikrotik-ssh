@@ -16,16 +16,31 @@ final class Sshd
 
     private const LOG_FILE = __DIR__ . '/../../.cache/sshd/sshd.log';
 
-    private const KEYS = ['SSHD_HOST', 'SSHD_PORT', 'SSHD_USER', 'SSHD_PASS', 'SSHD_SILENT_USER', 'SSHD_SILENT_PASS'];
+    private const KEYS = [
+        'SSHD_HOST',
+        'SSHD_PORT',
+        'SSHD_RSA_PORT',
+        'SSHD_USER',
+        'SSHD_PASS',
+        'SSHD_SILENT_USER',
+        'SSHD_SILENT_PASS',
+        'SSHD_ED25519_SHA256',
+        'SSHD_ED25519_HEX',
+        'SSHD_RSA_SHA256',
+    ];
 
     /**
      * @return array{
      *     SSHD_HOST: string,
      *     SSHD_PORT: string,
+     *     SSHD_RSA_PORT: string,
      *     SSHD_USER: string,
      *     SSHD_PASS: string,
      *     SSHD_SILENT_USER: string,
      *     SSHD_SILENT_PASS: string,
+     *     SSHD_ED25519_SHA256: string,
+     *     SSHD_ED25519_HEX: string,
+     *     SSHD_RSA_SHA256: string,
      * }
      */
     public static function settings(): array
@@ -43,10 +58,14 @@ final class Sshd
         return [
             'SSHD_HOST' => $values['SSHD_HOST'],
             'SSHD_PORT' => $values['SSHD_PORT'],
+            'SSHD_RSA_PORT' => $values['SSHD_RSA_PORT'],
             'SSHD_USER' => $values['SSHD_USER'],
             'SSHD_PASS' => $values['SSHD_PASS'],
             'SSHD_SILENT_USER' => $values['SSHD_SILENT_USER'],
             'SSHD_SILENT_PASS' => $values['SSHD_SILENT_PASS'],
+            'SSHD_ED25519_SHA256' => $values['SSHD_ED25519_SHA256'],
+            'SSHD_ED25519_HEX' => $values['SSHD_ED25519_HEX'],
+            'SSHD_RSA_SHA256' => $values['SSHD_RSA_SHA256'],
         ];
     }
 
@@ -73,6 +92,20 @@ final class Sshd
             usleep(20_000);
         } while (hrtime(true) < $deadline);
         Assert::fail(sprintf('sshd did not log "%s":\n%s', $needle, $log));
+    }
+
+    /**
+     * The log from $offset on, once it holds the end of the first connection accepted after it: everything that
+     * connection asked of sshd is in there.
+     */
+    public static function logOfClosedConnection(int $offset): string
+    {
+        $log = self::logFrom($offset, 'Connection from ');
+        if (preg_match('/Connection from 127\.0\.0\.1 port (\d+)/', $log, $match) !== 1) {
+            Assert::fail('sshd did not log the port of the connection: ' . $log);
+        }
+
+        return self::logFrom($offset, 'disconnect from 127.0.0.1 port ' . $match[1] . ':');
     }
 
     /**

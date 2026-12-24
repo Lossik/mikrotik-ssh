@@ -57,6 +57,7 @@ final class SshTransport implements ExportingTransport
      * @throws TimeoutException the SSH banner, handshake or login did not finish within connectTimeout
      * @throws ConnectionException the device is unreachable or closed the connection
      * @throws AuthenticationException wrong user name or password
+     * @throws HostKeyException the router's host key is not one of SshOptions::$fingerprints (no login was sent)
      */
     public static function connect(
         string $host,

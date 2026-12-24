@@ -5,7 +5,8 @@
 #
 # Installs openssh-server, creates two test users with random passwords (one logs in to a shell, the other to a command
 # that never answers: the "silent" device), starts sshd on 127.0.0.1:2222 and waits until the port answers with an SSH
-# banner. The connection settings are written to .cache/sshd/env (KEY=value lines, not
+# banner. The connection settings and the fingerprints of the server's Ed25519 and RSA host keys (as ssh-keygen says
+# them, the expected values of tests/Docker/HostKeyTest) are written to .cache/sshd/env (KEY=value lines, not
 # committed); tests/Docker reads them from there. The debug log of sshd is beside them, in .cache/sshd/sshd.log.
 #
 # The docker group as a whole: bash tools/ci.sh --deps-only && bash tools/sshd/start.sh && vendor/bin/phpunit --group docker
@@ -13,6 +14,8 @@ set -euo pipefail
 
 SSHD_HOST=127.0.0.1
 SSHD_PORT=2222
+# a second sshd with the RSA host key alone, the key type of RouterOS 6 and of routers upgraded to 7
+SSHD_RSA_PORT=2223
 SSHD_USER=lossik-test
 SSHD_SILENT_USER=lossik-silent
 ENV_DIR=.cache/sshd
@@ -73,13 +76,26 @@ if [ -z "$BANNER" ]; then
 fi
 echo "banner: ${BANNER%$'\r'}"
 
+step "start sshd with the RSA host key alone on $SSHD_HOST:$SSHD_RSA_PORT"
+# sshd listens before it goes to the background, so there is nothing to wait for
+/usr/sbin/sshd -p "$SSHD_RSA_PORT" -o ListenAddress="$SSHD_HOST" -o HostKey=/etc/ssh/ssh_host_rsa_key \
+	-o PasswordAuthentication=yes -o PidFile=/run/sshd-rsa.pid
+
+ED25519_SHA256=$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}')
+ED25519_HEX=$(awk '{print $2}' /etc/ssh/ssh_host_ed25519_key.pub | base64 -d | sha256sum | awk '{print $1}')
+RSA_SHA256=$(ssh-keygen -lf /etc/ssh/ssh_host_rsa_key.pub | awk '{print $2}')
+
 umask 077
 cat > "$ENV_FILE" <<EOF
 SSHD_HOST=$SSHD_HOST
 SSHD_PORT=$SSHD_PORT
+SSHD_RSA_PORT=$SSHD_RSA_PORT
 SSHD_USER=$SSHD_USER
 SSHD_PASS=$SSHD_PASS
 SSHD_SILENT_USER=$SSHD_SILENT_USER
 SSHD_SILENT_PASS=$SSHD_SILENT_PASS
+SSHD_ED25519_SHA256=$ED25519_SHA256
+SSHD_ED25519_HEX=$ED25519_HEX
+SSHD_RSA_SHA256=$RSA_SHA256
 EOF
 step "ready, settings in $ENV_FILE"
