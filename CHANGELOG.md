@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `SshOptions(fingerprint: …)`: the SHA-256 fingerprint of the router's host key, or a list of accepted ones, for
+  `SshTransport` and `FileTransfer`. The key is checked before the user name and password are sent; another key is a
+  `HostKeyException` (a `ConnectionException`) with the fingerprint that was sent. **Without the option the host key is
+  still not verified.**
+
 ## [3.1.0] - 2026-12-24
 
 ### Added

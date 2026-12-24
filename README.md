@@ -93,6 +93,9 @@ The menu may be written `/ip/address` or `ip address`. The host may be an IPv6 a
 The shared contract (`Client`, `Menu`, `Query`, `Command`, `Result`) is documented in
 [`lossik/device-communication`](https://github.com/Lossik/device-communication).
 
+**Without the option `fingerprint` the host key of the router is not verified**: whoever is on the path to the router
+can pose as it and receives the user name and password. See [Host key](#host-key).
+
 ## Options
 
 `SshTransport::connect(string $host, string $user, string $password, SshOptions $options = new SshOptions())`, the
@@ -104,6 +107,7 @@ same for `FileTransfer::connect()`. All times are seconds, all arguments of `Ssh
 | `connectTimeout` | `10.0` | one limit for opening the TCP connection and receiving the SSH banner together, then a separate limit of `ceil(connectTimeout)` that phpseclib gets for the key exchange and the login; running out is a `TimeoutException` with `->limit === 'connectTimeout'` |
 | `responseTimeout` | `60.0` | how long to wait for the output of each console command the transport runs (`SshTransport`) or for the reply to one SFTP request (`FileTransfer`); `null` = no limit. One `execute()` may run several console commands (the version query once per connection, the print, one retry without the proplist, one query per missing flag), each with the full limit, so it does not limit the whole `execute()`. The console answers within a fraction of a second, so the limit only guards against a device that went silent; raise it for commands that run long and for large tables on the [text path](#two-console-paths) |
 | `charset` | `'UTF-8'` | `SshTransport` only: the charset of the text on the device, see [Charset](#charset) |
+| `fingerprint` | `null` | the SHA-256 fingerprint of the router's host key, or a list of accepted ones; `null` = the key is **not verified**, see [Host key](#host-key) |
 
 The password is always sent, an empty one too (2.x used the SSH method `none` for an empty one), and it is sent
 first: `none` follows only a refused password. So **an account with an empty password logs in with any password**
@@ -122,6 +126,50 @@ sends `none` ahead of every password, so there every login counts and connecting
 Measured on an emulated CHR with all clients behind one address, so whether the count is per address is not known:
 7.24.5, 7.25.2, 7.25.3, 7.26rc1 and 7.26rc4 refuse, 6.49.18 does not. `max-sessions` of the services does not change
 it, and `/user/settings` and `/ip/ssh` have no setting for it.
+
+## Host key
+
+```php
+$options = new SshOptions(fingerprint: 'SHA256:tJSW3HAJ/dDF5bRKXDizwSbJLrYWauANBf0Sryza9F8=');
+$transport = SshTransport::connect('192.0.2.1', 'admin', 'secret', $options);
+```
+
+With `fingerprint` set, `SshTransport::connect()` and `FileTransfer::connect()` check the router's key after the SSH key
+exchange and **before the user name and password are sent**. A server with another key is a `HostKeyException`:
+`->fingerprint` is the key it sent, the message names the key type too. It is a `ConnectionException`, so code that
+retries on that class retries this as well; catch it first.
+
+The fingerprint is the SHA-256 one, as `SHA256:<base64>` (with or without the trailing `=`) or as 64 hex digits.
+Anything else and an empty list are an `\InvalidArgumentException`. A list accepts any of its keys: with the old and the
+new one in it, a router can get a new key without a break.
+
+### Where to get it
+
+Over a channel you trust, not over the path you want to protect:
+
+- **The router prints it** on RouterOS 7.25.3 and 7.26rc4: `/ip ssh print`, field `host-key-fingerprint`; paste the
+  value as it stands. 6.49.18 and 7.24.5 have no such field.
+- **Ask the router from a network you trust**, on any version: connect with a fingerprint that cannot match and read
+  the key off the exception. Nothing but the key exchange happens.
+
+  ```php
+  use Lossik\Mikrotik\Ssh\HostKeyException;
+
+  try {
+      SshTransport::connect('192.0.2.1', 'admin', '', new SshOptions(fingerprint: str_repeat('0', 64)));
+  } catch (HostKeyException $e) {
+      echo $e->fingerprint, PHP_EOL;   // of whatever answers at this address now
+  }
+  ```
+
+### Which key
+
+Measured on emulated CHR: 7.24.5, 7.25.3 and 7.26rc4 offer one host key, of the type set in `/ip ssh`
+`host-key-type`; a fresh 7.24.5 comes with RSA, a fresh 7.25.3 or 7.26rc4 with Ed25519. Changing the type generates a
+new key, also when you change it back. 6.49.18 offers an RSA and a DSA key, this library gets the RSA one.
+
+The key is checked once, before the login. phpseclib does not check it again when the session keys are exchanged
+anew during a long session; that exchange runs inside the encrypted channel opened with the pinned key.
 
 ## Two console paths
 
@@ -161,6 +209,7 @@ Every runtime error implements the marker interface `Lossik\DeviceCommunication\
 CommunicationException                     (interface)
 |- ConnectionException                     closes the transport
 |    |- TimeoutException                   ->limit: 'connectTimeout' | 'responseTimeout'
+|    |- HostKeyException                   ->fingerprint: the host key is not the pinned one; from connect() only
 |    '- ProtocolException
 |- AuthenticationException                 wrong user name or password; from connect() only
 '- TrapException                           the console refused the command; the connection stays open
@@ -172,6 +221,7 @@ CommunicationException                     (interface)
 |---|---|---|
 | `ConnectionException` | the router is unreachable, the SSH handshake failed, the connection was lost, a call on a closed transport | closed |
 | `TimeoutException` | `->limit` names the option that ran out | closed |
+| `HostKeyException` | the router's host key is none of `fingerprint` (see [Host key](#host-key)); no login was sent and no transport is returned | - |
 | `ProtocolException` | the output of a `print` or `export()` is not what its line prints (a broken field, no end mark), or the output is not valid in the configured charset | closed |
 | `IncompleteExportException` | `export()` only: the text holds `#error exporting` lines (see [Configuration export](#configuration-export)); `->traps()` lists them | **open** |
 | `AuthenticationException` | the router rejected the user name or password; no transport is returned | - |
@@ -350,6 +400,7 @@ cp1250 text written by 2.x is read back with `charset: 'windows-1250'`.
 
 ## Known limits
 
+- **The host key is not verified unless you set `fingerprint`** (see [Host key](#host-key)).
 - **One command at a time per connection**: every command opens its own exec channel on the one SSH session; do not
   share a transport between concurrent users.
 - **No streaming**: `listen` throws `UnsupportedOperationException` (use `lossik/mikrotik-api`).
