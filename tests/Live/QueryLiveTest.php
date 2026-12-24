@@ -219,14 +219,13 @@ final class QueryLiveTest extends LiveTestCase
                 $nonEmpty[] = $row['.id'];
             }
         }
-        $static = static fn (array $rows): array => array_values(array_intersect(self::ids($rows), $all));
-        $apiHas = $static($router->rows('/ip/service/print', ['?address', '=.proplist=.id']));
-        $apiHasNot = $static($router->rows('/ip/service/print', ['?-address', '=.proplist=.id']));
+        $apiHas = self::ids($router->rows('/ip/service/print', ['?address', '=.proplist=.id']), $all);
+        $apiHasNot = self::ids($router->rows('/ip/service/print', ['?-address', '=.proplist=.id']), $all);
         $router->close();
         $menu = $this->client()->menu('/ip/service');
 
-        $has = $static($menu->print(Query::has('address'), ['.id']));
-        $hasNot = $static($menu->print(Query::hasNot('address'), ['.id']));
+        $has = self::ids($menu->print(Query::has('address'), ['.id']), $all);
+        $hasNot = self::ids($menu->print(Query::hasNot('address'), ['.id']), $all);
 
         sort($all);
         sort($nonEmpty);
@@ -243,11 +242,15 @@ final class QueryLiveTest extends LiveTestCase
 
     /**
      * @param list<array<string, string>> $rows
+     * @param ?list<string> $among leave out every other one
      * @return list<string> the `.id`s, sorted
      */
-    private static function ids(array $rows): array
+    private static function ids(array $rows, ?array $among = null): array
     {
         $ids = array_column($rows, '.id');
+        if ($among !== null) {
+            $ids = array_values(array_intersect($ids, $among));
+        }
         sort($ids);
 
         return $ids;
