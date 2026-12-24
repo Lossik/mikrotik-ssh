@@ -10,8 +10,9 @@ use PHPUnit\Framework\Attributes\Large;
 /**
  * RouterOS 7 refuses further logins for a while once about a dozen of them failed within half a minute (measured on
  * 7.26rc4: the twelfth login through `none` was refused), so a login that succeeds must not count as one. Large:
- * sixteen logins take 5-40 s on an emulated router. The limit counts within half a minute, so on a router slower than
- * about 2.5 s per login this test cannot fail for it; tests/Docker/LoginTest checks the same without a router's speed.
+ * sixteen logins take 5-40 s on an emulated router. The limit counts within half a minute: at about 1.4 s per login the
+ * router still took sixteen through `none` (7.26rc4), so on a slow router this test cannot fail for it;
+ * tests/Docker/LoginTest checks the same without depending on a router's speed.
  */
 #[Group('live')]
 #[Large]
