@@ -54,6 +54,8 @@ final class Connector
 
         try {
             self::waitForBanner($stream, $address, $started, $options->connectTimeout);
+            // the stream, never the address: phpseclib can reconnect by itself and then logs in again without the check
+            // of the host key below; given a stream it has nowhere to reconnect to
             $ssh = new $class($stream, $options->port, max(1, (int) ceil($options->connectTimeout)));
         } catch (\Throwable $e) {
             fclose($stream);

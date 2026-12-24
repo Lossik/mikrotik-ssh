@@ -8,6 +8,7 @@ use Lossik\DeviceCommunication\ConnectionException;
 use Lossik\Mikrotik\Ssh\Connector;
 use Lossik\Mikrotik\Ssh\FileTransfer;
 use Lossik\Mikrotik\Ssh\HostKeyException;
+use Lossik\Mikrotik\Ssh\PasswordFirstSsh2;
 use Lossik\Mikrotik\Ssh\SshOptions;
 use Lossik\Mikrotik\Ssh\SshTransport;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -102,6 +103,26 @@ final class HostKeyTest extends TestCase
 
         self::assertTrue($transport->isOpen());
         $transport->close();
+    }
+
+    /**
+     * phpseclib reconnects by itself (ping(), or a broken first packet of a login) and replays the login without the
+     * check of the host key, so a session must have no way to open a second connection.
+     */
+    public function testSessionCannotReconnectPastTheCheck(): void
+    {
+        $sshd = Sshd::settings();
+        $options = new SshOptions(port: (int) $sshd['SSHD_PORT'], fingerprint: $sshd['SSHD_ED25519_SHA256']);
+        $ssh = Connector::open(PasswordFirstSsh2::class, '127.0.0.1', $sshd['SSHD_USER'], $sshd['SSHD_PASS'], $options);
+        $ssh->disconnect();
+
+        try {
+            $reconnected = $ssh->ping();
+        } catch (\RuntimeException) {
+            $reconnected = false;
+        }
+
+        self::assertFalse($reconnected);
     }
 
     /** The key alone is public; only the signature shows that the server has its private half. */

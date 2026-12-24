@@ -14,7 +14,7 @@ set -euo pipefail
 
 SSHD_HOST=127.0.0.1
 SSHD_PORT=2222
-# a second sshd with the RSA host key alone, the key type of RouterOS 6 and of routers upgraded to 7
+# a second sshd with the RSA host key alone, the key type RouterOS 6 presents
 SSHD_RSA_PORT=2223
 SSHD_USER=lossik-test
 SSHD_SILENT_USER=lossik-silent

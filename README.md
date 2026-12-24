@@ -149,6 +149,12 @@ Over a channel you trust, not over the path you want to protect:
 
 - **The router prints it** on RouterOS 7.25.3 and 7.26rc4: `/ip ssh print`, field `host-key-fingerprint`; paste the
   value as it stands. 6.49.18 and 7.24.5 have no such field.
+- **Export the public key**, for an RSA key: `/ip ssh export-host-key key-file-prefix=hostkey`, download
+  `hostkey_rsa.pub` (6.49.18) or `hostkey_rsa_pub.pem` (7.24.5) from the router's files, then
+  `ssh-keygen -i -m PKCS8 -f <file> | ssh-keygen -lf -`. **Delete every exported file from the router afterwards: the
+  private key is among them, unencrypted.** `ssh-keygen` does not read an exported Ed25519 key this way.
+- **Scan from a network you trust**: `ssh-keyscan -t rsa 192.0.2.1 | ssh-keygen -lf -`, or `-t ed25519`. Name the
+  type: without `-t`, `ssh-keyscan` got no key from 7.26rc4.
 - **Ask the router from a network you trust**, on any version: connect with a fingerprint that cannot match and read
   the key off the exception. Nothing but the key exchange happens.
 
@@ -166,7 +172,8 @@ Over a channel you trust, not over the path you want to protect:
 
 Measured on emulated CHR: 7.24.5, 7.25.3 and 7.26rc4 offer one host key, of the type set in `/ip ssh`
 `host-key-type`; a fresh 7.24.5 comes with RSA, a fresh 7.25.3 or 7.26rc4 with Ed25519. Changing the type generates a
-new key, also when you change it back. 6.49.18 offers an RSA and a DSA key, this library gets the RSA one.
+new key, also when you change it back. An upgrade from 7.24.5 to 7.25.3 kept the RSA key, so an upgraded router need
+not have the type of a fresh one. 6.49.18 offers an RSA and a DSA key, this library gets the RSA one.
 
 The key is checked once, before the login. phpseclib does not check it again when the session keys are exchanged
 anew during a long session; that exchange runs inside the encrypted channel opened with the pinned key.

@@ -22,6 +22,7 @@ final class HostKeyLiveTest extends LiveTestCase
 
     public function testKeyOfTheRouterIsRefusedAgainstAForeignPinAndAcceptedWhenPinned(): void
     {
+        // the router has answered a login: Env would otherwise retry the refused pin as a router that is still booting
         $this->transport();
 
         $pinned = $this->withPin($this->keyTheRouterSends());
