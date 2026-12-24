@@ -147,7 +147,7 @@ new one in it, a router can get a new key without a break.
 
 Over a channel you trust, not over the path you want to protect:
 
-- **The router prints it** on RouterOS 7.25.3 and 7.26rc4: `/ip ssh print`, field `host-key-fingerprint`; paste the
+- **The router prints it** on RouterOS 7.25rc3, 7.25.3 and 7.26rc4: `/ip ssh print`, field `host-key-fingerprint`; paste the
   value as it stands. 6.49.18 and 7.24.5 have no such field.
 - **Export the public key**, for an RSA key: `/ip ssh export-host-key key-file-prefix=hostkey`, download
   `hostkey_rsa.pub` (6.49.18) or `hostkey_rsa_pub.pem` (7.24.5) from the router's files, then

@@ -113,6 +113,7 @@ final class HostKeyTest extends TestCase
     {
         $sshd = Sshd::settings();
         $options = new SshOptions(port: (int) $sshd['SSHD_PORT'], fingerprint: $sshd['SSHD_ED25519_SHA256']);
+        $before = Sshd::logSize();
         $ssh = Connector::open(PasswordFirstSsh2::class, '127.0.0.1', $sshd['SSHD_USER'], $sshd['SSHD_PASS'], $options);
         $ssh->disconnect();
 
@@ -123,6 +124,9 @@ final class HostKeyTest extends TestCase
         }
 
         self::assertFalse($reconnected);
+        // sshd logs a connection before it sends its banner: the one of open() is there, and a second one would be
+        // too, whatever became of it
+        self::assertSame(1, substr_count(Sshd::logFrom($before, 'Connection from '), 'Connection from '));
     }
 
     /** The key alone is public; only the signature shows that the server has its private half. */
